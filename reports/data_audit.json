@@ -1,0 +1,29 @@
+{
+ "all_days_present": true,
+ "kept_share_min": 99.81814077523833,
+ "exact_duplicates_total": 19,
+ "rows_raw_total": 272844412,
+ "rows_clean_total": 272626924,
+ "missing_15min_bins": 2,
+ "missing_15min_bins_list": [
+  "2026-03-08 02:30:00",
+  "2026-03-08 02:45:00"
+ ],
+ "min_trips_per_15min": 1,
+ "max_trips_per_15min": 19923,
+ "zone15_matches_clean": true,
+ "zones_not_in_shapefile": [],
+ "zones_with_trips": 260,
+ "top5_zone_share": 0.07191400875725686,
+ "share_eta_not_trusted": 0.017654298149950898,
+ "share_dropoff_outside_nyc": 0.04542858723667366,
+ "mean_eta_min": 4.351614868151578,
+ "busy_drivers_p50_p99_max": [
+  12616.0,
+  22966.0,
+  31294.0
+ ],
+ "weather_missing_hours": 49,
+ "weather_rain_hours": 370,
+ "fails": []
+}

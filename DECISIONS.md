@@ -1,0 +1,27 @@
+# Decisions log
+
+D1 (2026-12-06). Study window Sep 2025 to Sep 2026. Sep 2026 is the latest HVFHV month published (Oct 2026 returns 403). Sep 2025 is CUPED pre-period only.
+
+D2 (2026-12-06). Weather from NOAA GHCNh hourly (station USW00094728, Central Park) instead of the CDO web service named in the brief. The ISD global-hourly product ends 2025-08-27 and CDO needs a token; GHCNh is NOAA's successor product, same station, public, no key. Use FM-15 (routine hourly METAR) rows; precipitation is mm in the past hour.
+
+D3 (2026-12-06). DuckDB reads TLC Parquet over HTTPS with column projection; nothing raw is stored. Only aggregates are written to data/processed.
+
+D4 (2026-12-06). Pinned dependencies to versions published at least 7 days ago (pandas 3.1.1 instead of 3.1.2, pyshp 3.1.9 instead of 3.1.11).
+D3b (2026-12-06). Revised D3: after a few remote DuckDB scans, CloudFront started returning 403 (rate rule on many parallel range requests). Now one sequential curl download per month into data/raw, aggregate locally, delete the file. Peak disk use about 0.5 GB.
+
+D5 (2026-12-06). Data bug caught in the first audit. The first cleaning rules dropped 6.4% of trips, which would have biased demand. Two groups were valid trips:
+- 4.8% drop off in zone 265 ("Outside of NYC"), mostly from JFK (132) and LaGuardia (138). Now kept; in the simulator the driver leaves the city at drop-off and the fleet target brings a new driver online.
+- 1.8% have on_scene_datetime before request_datetime (median 8 minutes before; pickup also precedes the request). These look like pre-booked rides whose request time is the scheduled time. Now kept as trips but excluded from ETA averages (flag eta_ok).
+Dropped now: requests outside the file's month, unknown pickup zone or Newark (EWR), null times, trip time under 1 minute or over 4 hours, miles <= 0 or > 100, fare < 0 or > $1,000. Sep 2026: 20,987,681 raw rows, 20,975,526 kept (99.94%). One exact duplicate row.
+
+D6 (2026-12-06). Audit result: 13 months, 271.3M raw rows, 99.82-99.96% kept per month, 19 exact duplicates in total, every day present; the only missing 15-minute bins are 02:30 and 02:45 on 2026-03-08 (spring clock change). The two lowest-demand days (2026-01-25: 291,855 trips; 2026-02-23: 161,064) match the two largest daily precipitation totals at Central Park (44.9 mm and 26.6 mm, below freezing): real snowstorms, which also confirms the weather join. Weeks containing a clock change are excluded from experiments.
+
+D7 (2026-12-06). Fleet calibration needs a second anchor. With only the ETA target and a 1-minute overhead, the fit shrank the fleet to 88% utilization and lost 15% of trips. Idle drivers are not in TLC data, so I added an external target: TLC's applied time utilization rate of 53.3% (share of logged-in time spent carrying passengers; rule 59D-22(b), June 2025, from May 2023 to April 2024 data). The fixed pickup overhead (dispatch, acceptance, final approach) is chosen so that the ETA-matched fleet gives that utilization: overhead 2.70 minutes, utilization 54.8%, hourly ETA MAE 0.21 minutes, simulated trips 95.0% of observed (1.9% of requests unmatched), on 7 calibration weeks (every third). Utilization is measured over a period with no lockouts and may differ from 2025-26; it is a sensitivity axis (fleet size +/-15%).
+
+D8 (2026-12-06). Simulator validation (baseline runs, src/validate_sim.py). Weekly road speeds are an input (observed trip speed per hour of that week, like demand); the fleet target is a fixed hour-of-week rhythm from calibration weeks.
+- Held-out weeks (Apr to Sep 2026, 25 weeks): hourly ETA correlation 0.79, MAE 0.42 min; simulated trips 96.6% of observed; zone-level trip correlation 0.994. Demand shocks: deviations of hourly ETA from the dry-hour norm correlate 0.72 with reality; in 171 rain hours ETAs rose 0.54 min in the data and 0.48 min in the simulator.
+- Calibration weeks fit worse (hourly ETA correlation 0.47) because of six weeks with hourly correlation below 0.6: the weeks of the Jan 25 and Feb 22-23 snowstorms (Jan 19, Jan 26, Feb 16 with Presidents' Day, Feb 23) and the two Christmas weeks. In those weeks real ETAs jumped while trips fell (winter precipitation hours: ETA +2.1 min, trips -11%), which is a supply shock (drivers stay home). The simulator has no supply response to weather or holidays. This is a stated limitation; the experiment results are reported for held-out weeks, with calibration weeks as a second sample.
+
+D9 (2026-12-06, written after the calibration-week grid and BEFORE the held-out grid finished). Design selection rule.
+Plain lowest RMSE at one week favours designs with lower variance but persistent bias (15-minute switchbacks: +13% relative bias; regional switchbacks on 15 Leiden clusters: +19%), and bias does not shrink with a longer experiment. Rule: among all designs and estimators, choose the one with the smallest within-week SD whose relative bias is within +/-5% of the GTE and whose nominal 95% CI coverage is at least 93% on calibration weeks. On calibration weeks this picks the 30-minute switchback with a 15-minute burn-in and CUPED (4-week pre-period covariate): relative bias +0.3%, SD 1.79 pp, coverage 97.2%. The same rule and the same choice are then scored on the 25 held-out weeks without changes.
+Note on Monte Carlo error: with 504 runs per design, the SE of a bias estimate is about SD/22 (0.08 pp for this design), so relative bias is measured to about +/-2%.

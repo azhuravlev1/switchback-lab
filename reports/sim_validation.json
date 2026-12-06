@@ -1,0 +1,36 @@
+{
+ "calibration": {
+  "label": "calibration",
+  "weeks": 21,
+  "eta_mae_min": 0.5646780922219428,
+  "eta_bias_min": -0.04947914526560966,
+  "eta_corr_hourly": 0.4663884838904634,
+  "trips_ratio": 0.9503264827963841,
+  "trips_mape_hourly": 0.08947643358948543,
+  "zone_trips_corr": 0.9930801531333215,
+  "eta_shock_corr": 0.22335287935929832,
+  "rain_hours": 143,
+  "rain_eta_uplift_obs": 2.1074494167476323,
+  "rain_eta_uplift_sim": 0.08149124294658903,
+  "rain_trips_uplift_obs": -0.11326596585493626,
+  "lost_share": 0.019494676597641807,
+  "utilization": 0.5527375381351134
+ },
+ "test": {
+  "label": "test",
+  "weeks": 25,
+  "eta_mae_min": 0.4171631437169053,
+  "eta_bias_min": -0.16042968970058377,
+  "eta_corr_hourly": 0.7881483237711268,
+  "trips_ratio": 0.9660366312533669,
+  "trips_mape_hourly": 0.07635664065092485,
+  "zone_trips_corr": 0.993992154259662,
+  "eta_shock_corr": 0.7219294370587362,
+  "rain_hours": 171,
+  "rain_eta_uplift_obs": 0.5379529034924744,
+  "rain_eta_uplift_sim": 0.4812946985267534,
+  "rain_trips_uplift_obs": 0.11109699972255327,
+  "lost_share": 0.02070512245247302,
+  "utilization": 0.5595190270088972
+ }
+}

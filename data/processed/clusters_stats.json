@@ -1,0 +1,30 @@
+{
+ "zone": {
+  "k": 262,
+  "within_share": 0.0868128753293893
+ },
+ "leiden40": {
+  "k": 40,
+  "resolution": 4.481363162063799,
+  "within_share": 0.36142246170271086,
+  "modularity": 0.3721767939597692,
+  "largest_share": 0.07248540879538905,
+  "smallest_share": 0.005162872406391557
+ },
+ "leiden15": {
+  "k": 15,
+  "resolution": 2.6757717566022468,
+  "within_share": 0.5224234023916248,
+  "modularity": 0.4731162354956345,
+  "largest_share": 0.13279189137678807,
+  "smallest_share": 0.005114918142033384
+ },
+ "leiden5": {
+  "k": 5,
+  "resolution": 0.7071067811865476,
+  "within_share": 0.7794503313115421,
+  "modularity": 0.542982397985832,
+  "largest_share": 0.32083726892025893,
+  "smallest_share": 0.01648934339442274
+ }
+}

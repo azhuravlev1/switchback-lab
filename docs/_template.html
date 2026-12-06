@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Switchback Lab: why A/B tests lie in two-sided markets | Andrey Zhuravlev</title>
+<meta name="description" content="A ride-hail simulator calibrated on {{rows_raw}} million New York Uber and Lyft trips shows that a user-level A/B test overstates a discount's effect by {{ab_over}}%, and which experimental designs fix it.">
+<meta property="og:title" content="Switchback Lab">
+<meta property="og:description" content="When riders and drivers share one marketplace, classic A/B tests lie. A simulator calibrated on real New York ride-hail demand shows by how much, and which designs fix it.">
+<meta property="og:type" content="article">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%23e8e8ed' stroke-width='9'/%3E%3Cpath d='M32 6a26 26 0 0 1 26 26' fill='none' stroke='%23c2410c' stroke-width='9'/%3E%3Cpath d='M6 32A26 26 0 0 1 32 6' fill='none' stroke='%23e8e8ed' stroke-width='9'/%3E%3Cpath d='M32 58A26 26 0 0 1 6 32' fill='none' stroke='%23c2410c' stroke-width='9'/%3E%3Cline x1='32' y1='32' x2='32' y2='12' stroke='%231d1d1f' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a href="#top">Andrey Zhuravlev <span class="brand-sub">/ Switchback Lab</span></a>
+    <nav aria-label="Sections">
+      <a href="#ab">A/B bias</a><a href="#window">Windows</a><a href="#cuped">CUPED</a><a href="#geo">Geography</a><a href="#calc">Calculator</a><a href="#method">Method</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero">
+  <p class="eyebrow">Experimentation in a two-sided market</p>
+  <h1>Switchback Lab</h1>
+  <p class="dek">When riders and drivers share one marketplace, a classic A/B test lies. I rebuilt New York's ride-hail market from {{rows_raw}} million real Uber and Lyft trips to measure by how much, and which designs fix it.</p>
+  <a class="repo-btn" href="https://github.com/azhuravlev1/switchback-lab" target="_blank" rel="noopener">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    <span class="repo-btn-text"><strong>View the code on GitHub</strong><small>github.com/azhuravlev1/switchback-lab</small></span>
+    <span class="repo-arrow" aria-hidden="true">&rarr;</span>
+  </a>
+  <a class="readme-link" href="https://github.com/azhuravlev1/switchback-lab#readme" target="_blank" rel="noopener">Read the technical README &nearr;</a>
+
+  <div class="instrument">
+    <figure>
+      <div class="dial-wrap" id="dial"></div>
+      <figcaption>A switchback: the whole city flips between discount and no discount every 30 minutes, at random.</figcaption>
+    </figure>
+    <figure>
+      <div id="needle" class="meter-wrap"></div>
+      <figcaption>How far each design's estimate lands from the true effect, averaged over {{weeks_test}} held-out weeks.</figcaption>
+    </figure>
+  </div>
+
+  <div class="keys">
+    <div class="key"><div class="num"><span class="ticker" data-to="{{ab_over}}" data-pre="+" data-suf="%">+{{ab_over}}%</span></div><p>How much a user-level A/B test overstates what a 10% rider discount does to trips.</p></div>
+    <div class="key"><div class="num"><span class="ticker" data-to="{{var_red}}" data-suf="%">{{var_red}}%</span></div><p>Of a switchback's variance removed by CUPED, using the same windows from the previous four weeks.</p></div>
+    <div class="key"><div class="num"><span class="ticker" data-to="{{days_plain}}">{{days_plain}}</span><span class="u">days</span></div><p>How long a plain switchback must run to be as precise as one week with CUPED.</p></div>
+  </div>
+</section>
+
+<section class="chapter reveal" id="market">
+  <p class="chapter-num">01</p>
+  <h2>A market rebuilt from {{rows_raw}} million trips</h2>
+  <p class="lede">You cannot measure an experiment's bias in real data, because the truth is never observed. In a simulator you can run the same week twice, once with everyone treated and once with nobody, and compare.</p>
+  <div class="prose">
+    <p>The simulator moves minute by minute across 262 New York taxi zones. Riders open the app at the rate implied by that week's real trips in each zone and 15-minute slot. Each rider sees an ETA built from the idle drivers nearby and decides whether to request; a longer ETA or a higher price means fewer requests. Each request takes the nearest idle driver, travels to a destination drawn from the real origin-destination matrix, and leaves that driver idle somewhere else.</p>
+    <p>Idle drivers are not in the public data, so the fleet is calibrated against two observed facts: hourly pickup ETAs from TLC records, and TLC's published driver utilization of 53.3%. The fit lands at a mean fleet of {{fleet}} drivers online, {{util}}% of their time with a passenger, and a fixed dispatch overhead of {{overhead}} minutes.</p>
+    <p>Then the test that matters: {{weeks_test}} weeks from April to September 2026 that the calibration never touched. The simulator tracks the real hourly ETA with a correlation of <span class="num-inline">{{val_corr}}</span> (mean error <span class="num-inline">{{val_mae}}</span> min) and reproduces <span class="num-inline">{{val_trips}}%</span> of real trips. In {{rain_hours}} rain hours, real ETAs rose <span class="num-inline">{{rain_obs}}</span> min; the simulator's rose <span class="num-inline">{{rain_sim}}</span> min.</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head"><h3 class="fig-title"><span class="fig-n">Figure 1</span>Hourly pickup ETA, held-out week of June 8, 2026</h3></div>
+    <div class="fig-body" id="fig1" style="aspect-ratio: 1040 / 320"></div>
+    <p class="fig-note">Shaded hours had at least 1 mm of rain at Central Park. Hover for exact values.</p>
+    <p class="fig-src">Source: NYC TLC High Volume FHV trip records; NOAA GHCNh hourly observations (USW00094728); Switchback Lab simulator.</p>
+  </figure>
+  <details class="more">
+    <summary>Where the simulator is wrong</summary>
+    <div class="inner">
+      <p>It has no supply response to weather or holidays. Drivers log on by a fixed weekly rhythm. In winter precipitation hours, including the January 25 and February 22-23 snowstorms, real ETAs rose {{snow_eta}} minutes in precipitation hours while trips fell {{snow_trips}}%: drivers stayed home, and the simulator cannot know that. Its hourly ETA correlation on calibration weeks is only {{cal_corr}} for that reason. Every result on this page is shown for held-out weeks, with the calibration weeks as a second sample.</p>
+      <p>It also cannot see requests that never became trips (TLC records completed trips only), so demand is reconstructed from trips and an assumed conversion model. Section 07 shows how the results move when those assumptions change.</p>
+    </div>
+  </details>
+  <details class="more">
+    <summary>Two data bugs caught before modelling</summary>
+    <div class="inner">
+      <p>A first cleaning pass dropped 6.4% of trips. Two groups turned out to be valid: {{outside}}% of trips end outside New York (mostly airport runs from JFK and LaGuardia to New Jersey and Westchester), and {{eta_bad}}% have an on-scene time before the request time, which looks like pre-booked rides. Both are now kept as trips; the second group is left out of ETA averages. After the fix, every month keeps at least {{kept_min}}% of rows.</p>
+    </div>
+  </details>
+</section>
+
+<section class="chapter reveal" id="ab">
+  <p class="chapter-num">02</p>
+  <h2>Your A/B test is wrong by {{ab_over}}%</h2>
+  <p class="lede">Give half the riders a 10% discount and compare. The treated half requests more, takes drivers from the control half, and the control half waits longer. The test reads that gap as the effect.</p>
+  <div class="prose">
+    <p>Across {{weeks_test}} held-out weeks, the true effect of a city-wide 10% discount on completed trips is <span class="num-inline">+{{gte}}%</span> (weekly range {{gte_min}}% to {{gte_max}}%). The user-level A/B test reports <span class="num-inline">+{{ab_est}}%</span>. That is essentially the pure demand response, <span class="num-inline">+{{demand_shift}}%</span>, because both arms see the same ETA in the same zone and minute, so the test cannot see the ETA rise that a real launch would cause (mean ETA {{eta_c}} min without the discount, {{eta_t}} min with it).</p>
+    <p>The test is also confidently wrong. Its standard deviation across runs is <span class="num-inline">{{ab_sd}}</span> percentage points, and its 95% confidence interval contained the true effect in <span class="num-inline">{{ab_cov}}%</span> of runs. On revenue it errs the other way: it says gross bookings fall {{fare_ab}}%, the truth is {{fare_gte}}%, so it hides {{fare_under}}% of the revenue cost.</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head"><h3 class="fig-title"><span class="fig-n">Figure 2</span>A/B estimate against the true effect, every week</h3>
+      <div class="seg" id="ab-seg" role="group" aria-label="Sample"><button type="button" data-v="test" aria-pressed="true">Held-out weeks</button><button type="button" data-v="calibration" aria-pressed="false">Calibration weeks</button></div></div>
+    <div class="fig-body" id="fig2" style="aspect-ratio: 1040 / 330"></div>
+    <p class="fig-note">Each pair is one week: the true effect from paired all-treated and all-control runs (4 seeds), and the mean of the A/B runs. Calibration weeks tell the same story: +{{cal_ab_over}}% too high.</p>
+    <p class="fig-src">Source: Switchback Lab simulator calibrated on NYC TLC HVFHV records.</p>
+  </figure>
+  <figure class="fig">
+    <div class="fig-head"><h3 class="fig-title"><span class="fig-n">Figure 3</span>The gap by hour of day</h3></div>
+    <div class="fig-body" id="fig3" style="aspect-ratio: 1040 / 300"></div>
+    <p class="fig-note">The A/B estimate is flat because it only measures how riders respond to price. The true effect falls to +{{hour_lo_gte}}% around {{hour_lo}}, when the fewest drivers are idle, and peaks at +{{hour_hi_gte}}% in the late morning, when idle drivers are plentiful.</p>
+    <p class="fig-src">Source: Switchback Lab simulator, 9 held-out weeks x 6 seeds.</p>
+  </figure>
+</section>
+
+<section class="chapter reveal" id="carry">
+  <p class="chapter-num">03</p>
+  <h2>The market remembers</h2>
+  <p class="lede">A switchback randomizes time instead of riders: the whole city is treated or not. Interference disappears, but each window inherits the fleet the previous window left behind.</p>
+  <div class="prose">
+    <p>Right after a switch to the discount, the first 15 minutes run at <span class="num-inline">+{{carry_ct}}%</span>, above the steady <span class="num-inline">+{{carry_gte}}%</span>, because the control window left extra idle drivers. Right after a switch back, trips dip to <span class="num-inline">{{carry_tc}}</span> against the all-control run, because the discount window left the fleet busy. By the second 15-minute bin both have settled.</p>
+    <p>With 15-minute windows, every window is a first window, and the estimate is <span class="num-inline">{{sb15_bias}}</span> off the truth. With 30-minute windows it is <span class="num-inline">{{sb30_b0_bias}}</span>; dropping the first 15 minutes of each window (a burn-in) takes it to <span class="num-inline">{{best_bias}}</span>.</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head"><h3 class="fig-title"><span class="fig-n">Figure 4</span>Trips around a switch, 2-hour windows</h3></div>
+    <div class="fig-body" id="fig4" style="aspect-ratio: 1040 / 320"></div>
+    <p class="fig-note">Each point is a 15-minute bin compared with the same bin of the all-control run with the same random seed. The grey band is the first bin after the switch. Dashed lines: the all-treated and all-control levels.</p>
+    <p class="fig-src">Source: Switchback Lab simulator, 9 held-out weeks x 6 seeds.</p>
+  </figure>
+</section>
+
+<section class="chapter reveal" id="window">
+  <p class="chapter-num">04</p>
+  <h2>The sweet spot is 30 minutes</h2>
+  <p class="lede">Short windows carry over. Long windows give you few independent units, and the noise explodes. Drag the window length.</p>
+  <figure class="fig">
+    <div class="fig-head">
+      <div class="controls">
+        <div class="range"><label for="win-slider">Window</label><input id="win-slider" type="range" min="0" max="6" step="1" value="1" aria-valuetext="30 minutes"><output id="win-out" for="win-slider">30 min</output></div>
+        <div class="seg" id="est-seg" role="group" aria-label="Estimator"><button type="button" data-v="dm" aria-pressed="false">Plain</button><button type="button" data-v="cuped" aria-pressed="true">CUPED</button></div>
+        <div class="seg" id="burn-seg" role="group" aria-label="Burn-in"><button type="button" data-v="0" aria-pressed="false">No burn-in</button><button type="button" data-v="15" aria-pressed="true">15 min</button><button type="button" data-v="30" aria-pressed="false">30 min</button></div>
+      </div>
+      <div id="mini-dial" style="width:96px;height:96px" aria-hidden="true"></div>
+    </div>
+    <h3 class="fig-title" style="margin-top:8px"><span class="fig-n">Figure 5</span>Bias and noise of a one-week switchback, by window length</h3>
+    <div class="fig-body" id="fig5" style="aspect-ratio: 1040 / 330"></div>
+    <p class="fig-note" id="win-read" aria-live="polite"></p>
+    <p class="fig-src">Source: Switchback Lab simulator, {{weeks_test}} held-out weeks x 24 randomizations per design.</p>
+  </figure>
+  <div class="prose">
+    <p>I fixed the selection rule before scoring held-out weeks: the smallest noise among designs within 5% of the truth and with at least 93% CI coverage on calibration weeks. That picked the 30-minute switchback with a 15-minute burn-in and CUPED (calibration weeks: bias {{cal_best_bias}}, SD {{cal_best_sd}} pp, coverage {{cal_best_cov}}%). On held-out weeks it scores bias <span class="num-inline">{{best_bias}}</span>, SD <span class="num-inline">{{best_sd}}</span> pp and coverage <span class="num-inline">{{best_cov}}%</span>.</p>
+    <p>Daily windows are worse than they look. With only seven windows a week, the estimate is {{sb1440_bias}} off and the nominal 95% interval covers the truth {{sb1440_cov}}% of the time.</p>
+  </div>
+</section>
+
+<section class="chapter reveal" id="cuped">
+  <p class="chapter-num">05</p>
+  <h2>CUPED buys you {{weeks_plain}} weeks</h2>
+  <p class="lede">My draft headline was "CUPED buys you a week". The data disagree: it buys much more.</p>
+  <div class="prose">
+    <p>Most of a switchback's noise is the city's own rhythm: a treated 8 a.m. window and a control 3 a.m. window differ by thousands of trips before any discount. CUPED subtracts what each window looked like in the previous four weeks. For the 30-minute design, the standard deviation of a one-week estimate falls from <span class="num-inline">{{best_dm_sd}}</span> to <span class="num-inline">{{best_sd}}</span> percentage points, a <span class="num-inline">{{var_red}}%</span> cut in variance. A plain switchback would need <span class="num-inline">{{days_plain}}</span> days to match one CUPED week (calibration weeks: {{cal_days_plain}} days).</p>
+    <p>For a true effect of +{{gte}}%, one week with CUPED detects it with {{power_1w}}% power and two weeks with {{power_2w}}%. Without CUPED, a one-week test's standard deviation is larger than the effect itself.</p>
+  </div>
+  <figure class="fig">
+    <div class="fig-head"><h3 class="fig-title"><span class="fig-n">Figure 6</span>Error of each simulated one-week experiment, 30-minute switchback</h3>
+      <div class="seg" id="cuped-seg" role="group" aria-label="Estimator"><button type="button" data-v="dm" aria-pressed="true">Plain</button><button type="button" data-v="cuped" aria-pressed="false">CUPED</button></div></div>
+    <div class="fig-body" id="fig6" style="aspect-ratio: 1040 / 300"></div>
+    <p class="fig-note">The same randomizations scored two ways. Values beyond &plusmn;16 pp are drawn at the edge.</p>
+    <p class="fig-src">Source: Switchback Lab simulator, {{weeks_test}} held-out weeks x 24 randomizations; CUPED covariate from real TLC trips in the four previous weeks.</p>
+  </figure>
+</section>
+
+<section class="chapter reveal" id="geo">
+  <p class="chapter-num">06</p>
+  <h2>Where you cut the map matters</h2>
+  <p class="lede">The other classic fix is to randomize places instead of riders. It works only if trips stay inside the places you cut.</p>
+  <div class="two-up">
+    <figure class="fig" style="margin-top:0">
+      <div class="fig-head"><h3 class="fig-title"><span class="fig-n">Figure 7</span>Randomization units</h3></div>
+      <div class="seg" id="geo-seg" role="group" aria-label="Cluster granularity" style="margin-bottom:16px">
+        <button type="button" data-v="zone" aria-pressed="false">262 zones</button><button type="button" data-v="leiden40" aria-pressed="false">40</button><button type="button" data-v="leiden15" aria-pressed="true">15</button><button type="button" data-v="leiden5" aria-pressed="false">5</button></div>
+      <div class="fig-body" id="fig7-map" style="aspect-ratio: 1 / 1.02"></div>
+      <p class="fig-src">Source: NYC TLC taxi zones; Leiden communities of the Oct 2025 to Mar 2026 trip graph.</p>
+    </figure>
+    <div>
+      <div class="stats">
+        <div><div class="k">Clusters</div><div class="v" id="geo-k"></div></div>
+        <div><div class="k">Trips that stay inside</div><div class="v" id="geo-within"></div></div>
+        <div><div class="k">Bias (CUPED)</div><div class="v" id="geo-bias"></div></div>
+        <div><div class="k">SD, one week</div><div class="v" id="geo-sd"></div></div>
+      </div>
+      <div class="prose" style="margin-top:32px">
+        <p>Single zones leak: only {{geo_zone_within}}% of trips start and end in the same zone, so drivers drawn by a treated zone come from control zones, and the estimate is {{geo_zone_bias}} off. Grouping zones into Leiden communities of the trip graph keeps more trips inside ({{geo40_within}}% with 40 clusters, {{geo15_within}}% with 15, {{geo5_within}}% with 5) and cuts the bias to {{geo40_bias}}, {{geo15_bias}} and {{geo5_bias}}. But five units cannot average out Manhattan against Staten Island: the SD reaches {{geo5_sd}} pp and coverage falls to {{geo5_cov}}%.</p>
+        <p>None of the geographic designs beats the 30-minute switchback here. Neither does a regional switchback (15 clusters, 1-hour windows, {{rsb_bias}}), which is precise but keeps some spillover between neighbouring clusters.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="chapter reveal" id="frontier">
+  <p class="chapter-num">07</p>
+  <h2>Every design on one chart</h2>
+  <p class="lede">Down is less noise. Left is less bias. Longer experiments shrink noise; nothing shrinks bias.</p>
+  <figure class="fig">
+    <div class="fig-head"><h3 class="fig-title"><span class="fig-n">Figure 8</span>Bias against noise, best estimator per design, held-out weeks</h3></div>
+    <div class="fig-body" id="fig8" style="aspect-ratio: 1040 / 360"></div>
+    <p class="fig-note">Hover or tab through the points; the table below highlights the same design. The table is sorted by RMSE for a one-week experiment, which rewards precise designs even when they are biased; bias does not shrink with more weeks, noise does.</p>
+  </figure>
+  <div class="table-scroll">
+    <table class="t" id="design-table">
+      <thead><tr><th>Design</th><th>Estimator</th><th class="n">Bias</th><th class="n">SD</th><th class="n">RMSE</th><th class="n">CI cover</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="prose">
+    <p>The simulator is a model, so the numbers are conditional on its assumptions. I re-ran the key designs with each assumption moved: price elasticity from &minus;0.25 to &minus;1.0, riders twice or half as sensitive to ETA, drivers repositioning more or less, and a fleet 15% smaller or larger. The A/B overstatement ranged from {{sens_ab_lo}}% to {{sens_ab_hi}}% ({{sens_tight_ab}}% in the tighter market, {{sens_loose_ab}}% in the looser one). The 30-minute CUPED switchback stayed between {{sens_sb_lo}} and {{sens_sb_hi}}.</p>
+  </div>
+  <figure class="fig fig-static">
+    <div class="fig-head"><h3 class="fig-title"><span class="fig-n">Figure 9</span>Sensitivity of the A/B bias to the simulator's assumptions</h3></div>
+    <img src="assets/img/fig9_sensitivity.svg" alt="Horizontal bar chart: how much the A/B test overstates the true effect under each alternative assumption." width="1000" height="420" loading="lazy">
+    <p class="fig-src">Source: Switchback Lab simulator, 7 held-out weeks x 12 randomizations per variant; variants that change rider or driver behaviour are re-calibrated to observed ETAs.</p>
+  </figure>
+</section>
+
+<section class="chapter reveal" id="calc">
+  <p class="chapter-num">08</p>
+  <h2>Design calculator</h2>
+  <p class="lede">Pick a design and an effect size. Bias and noise come from the simulated grid; the needle shows where the estimate lands relative to the truth.</p>
+  <div class="calc">
+    <div>
+      <div class="row"><span class="label">Design</span><div class="seg" id="c-design" role="group" aria-label="Design"><button type="button" data-v="sb" aria-pressed="true">Switchback</button><button type="button" data-v="ab" aria-pressed="false">User A/B</button></div></div>
+      <div class="row"><label for="c-eff">True effect on trips</label><div class="range"><input id="c-eff" type="range" min="0.5" max="10" step="0.1" value="3"><output id="c-eff-out" for="c-eff">3.0%</output></div></div>
+      <div class="row"><label for="c-days">Experiment length</label><div class="range"><input id="c-days" type="range" min="7" max="56" step="7" value="14"><output id="c-days-out" for="c-days">14 days</output></div></div>
+      <div class="row sb-only"><label for="c-win">Window</label><div class="range"><input id="c-win" type="range" min="0" max="6" step="1" value="1"><output id="c-win-out" for="c-win">30 min</output></div></div>
+      <div class="row sb-only"><span class="label">Variance reduction</span><div class="seg" id="c-cuped" role="group" aria-label="CUPED"><button type="button" data-v="on" aria-pressed="true">CUPED</button><button type="button" data-v="off" aria-pressed="false">None</button></div></div>
+    </div>
+    <div>
+      <div id="calc-meter" class="meter-wrap"></div>
+      <div class="readout">
+        <div><div class="k">Expected estimate</div><div class="v" id="c-est"></div></div>
+        <div><div class="k">Standard error</div><div class="v" id="c-se"></div></div>
+        <div><div class="k">Power</div><div class="v" id="c-power"></div></div>
+        <div><div class="k">Detectable effect (80%)</div><div class="v" id="c-mde"></div></div>
+      </div>
+      <p class="verdict" id="c-verdict" aria-live="polite"></p>
+    </div>
+  </div>
+  <p class="fig-note">Bias is scaled in proportion to the effect; noise comes from the one-week SD in held-out weeks divided by the square root of the number of weeks. Switchbacks use a 15-minute burn-in (none for 15-minute windows). The simulated discount was 10%; effects far from {{gte}}% are an extrapolation.</p>
+</section>
+
+<section class="method reveal" id="method">
+  <p class="chapter-num">Method</p>
+  <h2>How it was built</h2>
+  <div class="cols">
+    <div>
+      <h3>Data</h3>
+      <p>NYC TLC High Volume FHV trip records, September 2025 to September 2026: {{rows_raw}} million rows, {{rows_clean}} after cleaning, streamed one month at a time and reduced to 15-minute zone aggregates and an origin-destination matrix. NOAA GHCNh hourly weather for Central Park. TLC taxi-zone shapefile.</p>
+    </div>
+    <div>
+      <h3>Simulator and calibration</h3>
+      <p>Minute steps, 262 zones, compiled with numba (under a second per simulated week). Demand from each week's real trips; trip times, destinations and fares from October 2025 to March 2026 only. Fleet and dispatch overhead fitted to hourly ETAs and TLC's 53.3% utilization. Validated on {{weeks_test}} held-out weeks.</p>
+    </div>
+    <div>
+      <h3>Experiments</h3>
+      <ul>
+        <li>{{runs}} simulated weeks across {{weeks_cal}} calibration and {{weeks_test}} held-out weeks.</li>
+        <li>Truth per week from paired all-treated and all-control runs.</li>
+        <li>Design rule fixed on calibration weeks, scored once on held-out weeks.</li>
+        <li>Sensitivity grid over 8 alternative assumptions.</li>
+      </ul>
+    </div>
+  </div>
+  <details class="more" style="margin-top:48px">
+    <summary>What this does not show</summary>
+    <div class="inner">
+      <p>It is one simulator with one treatment (a 10% rider discount) and inelastic short-run supply. Real platforms batch dispatches, surge prices, and see drivers respond to earnings within hours; any of these changes the size of the bias. The direction held under every variant I tried; the size did not. Riders are modelled as independent sessions, so rider-level effects such as habit or learning are not represented.</p>
+    </div>
+  </details>
+</section>
+</main>
+
+<footer class="foot">
+  <span>Andrey Zhuravlev, December 2026. Independent portfolio project; not affiliated with NYC TLC, Uber or Lyft.</span>
+  <span><a href="https://github.com/azhuravlev1" target="_blank" rel="noopener">github.com/azhuravlev1</a> &middot; <a href="https://linkedin.com/in/andrey-zh" target="_blank" rel="noopener">linkedin.com/in/andrey-zh</a></span>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js" integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous"></script>
+<script src="assets/js/app.js" defer></script>
+</body>
+</html>
