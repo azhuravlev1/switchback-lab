@@ -404,7 +404,9 @@ function fig8() {
   const blur = () => { dots.attr("r", 6); $$("#design-table tbody tr").forEach(tr => tr.classList.remove("hl")); tip.hide(); };
   dots.on("pointerenter focus", (ev, d) => focus(d)).on("pointerleave blur", blur);
   const lab = pts.filter(d => ["ab", D.chosen.design, "geo_zone", "geo_leiden5"].includes(d.design));
-  f.g.selectAll("text.pl").data(lab).join("text").attr("class", "val halo").attr("x", d => x(Math.abs(d.rel_bias)) + 10).attr("y", d => y(d.sd) + 4)
+  const right = d => x(Math.abs(d.rel_bias)) > f.w * 0.62;
+  f.g.selectAll("text.pl").data(lab).join("text").attr("class", "val halo").attr("x", d => x(Math.abs(d.rel_bias)) + (right(d) ? -10 : 10)).attr("y", d => y(d.sd) + 4)
+    .attr("text-anchor", d => right(d) ? "end" : "start")
     .attr("fill", d => d.design === D.chosen.design ? C.amber : C.ink2).text(d => d.design === D.chosen.design ? "chosen design" : DESIGN_NAME(d.design));
   // table
   const order = pts.slice().sort((a, b) => a.rmse - b.rmse);
